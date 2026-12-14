@@ -238,6 +238,7 @@ docker rm -f "$CANDIDATE"
 had_previous=false
 if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
     docker rename "$CONTAINER" "$PREVIOUS"
+    docker stop "$PREVIOUS"
     had_previous=true
 fi
 
@@ -249,6 +250,7 @@ if ! docker run -d --name "$CONTAINER" \
     docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
     if [ "$had_previous" = true ]; then
         docker rename "$PREVIOUS" "$CONTAINER"
+        docker start "$CONTAINER"
     fi
     exit 1
 fi
@@ -267,6 +269,7 @@ if [ "$live_healthy" != true ]; then
     docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
     if [ "$had_previous" = true ]; then
         docker rename "$PREVIOUS" "$CONTAINER"
+        docker start "$CONTAINER"
     fi
     exit 1
 fi
