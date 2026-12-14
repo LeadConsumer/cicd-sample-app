@@ -81,6 +81,97 @@ DOCKERFILE
             }
         }
 
+        stage('Deploy and verify staging') {
+            steps {
+                sh '''
+                    set -eu
+
+                    STAGING_CONTAINER="sample-app-staging"
+                    STAGING_CANDIDATE="${STAGING_CONTAINER}-candidate"
+                    STAGING_PREVIOUS="${STAGING_CONTAINER}-previous"
+                    STAGING_NETWORK="rise-net"
+
+                    docker network inspect "$STAGING_NETWORK" >/dev/null
+
+                    if docker container inspect "$STAGING_PREVIOUS" >/dev/null 2>&1; then
+                        echo "ERROR: Previous staging container exists. Refusing deployment."
+                        exit 1
+                    fi
+
+                    if docker container inspect "$STAGING_CANDIDATE" >/dev/null 2>&1; then
+                        echo "ERROR: Staging candidate already exists. Refusing deployment."
+                        exit 1
+                    fi
+
+                    trap 'docker rm -f "$STAGING_CANDIDATE" >/dev/null 2>&1 || true' EXIT
+
+                    docker run -d --restart unless-stopped --name "$STAGING_CANDIDATE" \
+                        --network "$STAGING_NETWORK" \
+                        "${IMAGE_NAME}:${BUILD_NUMBER}"
+
+                    candidate_ip=$(docker inspect \
+                        --format='{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' \
+                        "$STAGING_CANDIDATE")
+
+                    candidate_healthy=false
+                    for attempt in $(seq 1 15); do
+                        if curl -fsS "http://${candidate_ip}:5050/" >/dev/null; then
+                            candidate_healthy=true
+                            break
+                        fi
+                        sleep 2
+                    done
+
+                    if [ "$candidate_healthy" != true ]; then
+                        echo "ERROR: Staging candidate failed its health check."
+                        exit 1
+                    fi
+
+                    echo "Staging candidate passed its health check."
+
+                    had_previous=false
+                    if docker container inspect "$STAGING_CONTAINER" >/dev/null 2>&1; then
+                        docker rename "$STAGING_CONTAINER" "$STAGING_PREVIOUS"
+                        had_previous=true
+                    fi
+
+                    if ! docker rename "$STAGING_CANDIDATE" "$STAGING_CONTAINER"; then
+                        if [ "$had_previous" = true ]; then
+                            docker rename "$STAGING_PREVIOUS" "$STAGING_CONTAINER"
+                        fi
+                        exit 1
+                    fi
+
+                    live_ip=$(docker inspect \
+                        --format='{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' \
+                        "$STAGING_CONTAINER")
+
+                    live_healthy=false
+                    for attempt in $(seq 1 15); do
+                        if curl -fsS "http://${live_ip}:5050/" >/dev/null; then
+                            live_healthy=true
+                            break
+                        fi
+                        sleep 2
+                    done
+
+                    if [ "$live_healthy" != true ]; then
+                        echo "ERROR: Staging health check failed. Rolling back."
+                        docker rm -f "$STAGING_CONTAINER" >/dev/null 2>&1 || true
+                        if [ "$had_previous" = true ]; then
+                            docker rename "$STAGING_PREVIOUS" "$STAGING_CONTAINER"
+                        fi
+                        exit 1
+                    fi
+
+                    if [ "$had_previous" = true ]; then
+                        docker rm "$STAGING_PREVIOUS"
+                    fi
+
+                    echo "Staging deployment successful."
+                '''
+            }
+        }
         stage('Transfer image to production') {
             steps {
                 sh '''
