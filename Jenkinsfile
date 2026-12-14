@@ -165,6 +165,7 @@ DOCKERFILE
                     fi
 
                     if [ "$had_previous" = true ]; then
+                        docker stop "$STAGING_PREVIOUS"
                         docker rm "$STAGING_PREVIOUS"
                     fi
 
