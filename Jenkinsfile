@@ -10,7 +10,7 @@ pipeline {
         IMAGE_NAME = 'sampleapp'
         CONTAINER_NAME = 'sample-app'
         DEPLOY_HOST = 'vagrant@192.0.2.10'
-        SSH_OPTIONS = '-i /var/jenkins_home/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes'
+        SSH_OPTIONS = '-i /var/jenkins_home/.ssh/id_ed25519 -o IdentitiesOnly=yes -o UserKnownHostsFile=/var/jenkins_home/.ssh/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes'
     }
 
     stages {
